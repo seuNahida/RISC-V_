@@ -31,6 +31,11 @@ module CCTL #(
     output logic csr_we
     );
     always_comb begin
+        csr_flag = 1'b0;
+        csr_flush = 1'b0;
+        csr_we = 1'b0;
+        exception_cause = '0; 
+        is_mret = 1'b0;
         if(instr[6:0] != 7'b1110011) begin 
             csr_flag = 1'b0;
             csr_flush = 1'b0;

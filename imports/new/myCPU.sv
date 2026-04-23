@@ -222,16 +222,20 @@ module myCPU #(
     );
     always_comb begin
         case(r1_fg)
-            2'b10: bypass1 = (ex_mem_RegWriteSrc == 2'b10) ? (ex_mem_pc + 4) : (ex_mem_alu_result);
-            2'b01: bypass1 = (mem_wb_RegWriteSrc == 2'b10) ? (mem_wb_pc + 4) : (mem_wb_alu_result);
+            2'b10: bypass1 = ex_mem_csrFlag ? ex_mem_toRF :
+                            (ex_mem_RegWriteSrc == 2'b10) ? (ex_mem_pc + 4) : (ex_mem_alu_result);
+            2'b01: bypass1 = mem_wb_csrFlag ? mem_wb_toRF :
+                            (mem_wb_RegWriteSrc == 2'b10) ? (mem_wb_pc + 4) : (mem_wb_alu_result);
             2'b11: bypass1 = torf_result;
             default: bypass1 = id_ex_r1data;
         endcase 
     end
     always_comb begin
         case(r2_fg)
-            2'b10: bypass2 = (ex_mem_RegWriteSrc == 2'b10) ? (ex_mem_pc + 4) : (ex_mem_alu_result);
-            2'b01: bypass2 = (mem_wb_RegWriteSrc == 2'b10) ? (mem_wb_pc + 4) : (mem_wb_alu_result);
+            2'b10: bypass2 = ex_mem_csrFlag ? ex_mem_toRF :
+                            (ex_mem_RegWriteSrc == 2'b10) ? (ex_mem_pc + 4) : (ex_mem_alu_result);
+            2'b01: bypass2 = mem_wb_csrFlag ? mem_wb_toRF :
+                            (mem_wb_RegWriteSrc == 2'b10) ? (mem_wb_pc + 4) : (mem_wb_alu_result);
             2'b11: bypass2 = torf_result;
             default: bypass2 = id_ex_r2data;
         endcase 
@@ -260,7 +264,7 @@ module myCPU #(
         .csr_flush(wb_csrflush), .csr_pc(wb_is_mret ? mepc : mtvec));
     assign flush_pre = branch_flag || id_ex_Jump || wb_csrflush;
     always_ff @( posedge cpu_clk ) begin
-        if(cpu_rst) begin
+        if(cpu_rst || wb_csrflush) begin
             ex_mem_RegWrite <= 1'b0;
             ex_mem_MemWrite <= 1'b0;
         end else begin
@@ -292,7 +296,7 @@ module myCPU #(
     assign perip_wdata = din;
     assign perip_mask = we;
     always_ff @( posedge cpu_clk ) begin
-        if(cpu_rst) begin
+        if(cpu_rst || wb_csrflush) begin
             mem_wb_RegWrite <= 1'b0;
         end else  begin
             mem_wb_alu_result <= ex_mem_alu_result;
@@ -356,12 +360,12 @@ module myCPU #(
         .clk(cpu_clk),
         .rst(cpu_rst),
         .csr_raddr(if_id_instr[31:20]),
-        .csr_waddr(wb_addr),
+        .csr_waddr(wb_CSRaddr),
         .csr_rdata(id_ex_csrval_old_),
         .csr_wdata(wb_toCSR),
         .csr_we(wb_CSRwe),
         .mtvec_out(mtvec),
-        .mepc_out(mpec),
+        .mepc_out(mepc),
         .exception_valid(wb_csrflush & !wb_is_mret),
         .exception_pc(wb_pc),
         .exception_cause(wb_exception_cause)
@@ -392,7 +396,7 @@ module myCPU #(
     //EX 
     logic [DATAWIDTH-1:0] ex_mem_toCSR_, ex_mem_toRF_;
     logic [DATAWIDTH-1:0] ex_mem_toCSR, ex_mem_toRF;
-    logic ex_mem_csrflsuh, ex_mem_CSRwe, ex_mem_csrFlag;
+    logic ex_mem_csrflush, ex_mem_CSRwe, ex_mem_csrFlag;
     logic [11:0] ex_mem_CSRaddr;
     logic [DATAWIDTH-1:0] ex_mem_exception_cause;
     logic ex_mem_is_mret;
@@ -407,13 +411,13 @@ module myCPU #(
     always_ff @(posedge cpu_clk ) begin
         if(cpu_rst) begin
             ex_mem_csrFlag <= 1'b0;
-            ex_mem_csrflsuh <= 1'b0;
+            ex_mem_csrflush <= 1'b0;
             ex_mem_CSRwe <= 1'b0;
         end else begin
             ex_mem_toCSR <= ex_mem_toCSR_;
             ex_mem_toRF <= ex_mem_toRF_;
             ex_mem_csrFlag <= id_ex_csrFlag;
-            ex_mem_csrflsuh <=id_ex_csrflush;
+            ex_mem_csrflush <=id_ex_csrflush;
             ex_mem_CSRwe <= id_ex_CSRwe;
             ex_mem_CSRaddr <= id_ex_CSRaddr;
             ex_mem_exception_cause <= id_ex_exception_cause;
