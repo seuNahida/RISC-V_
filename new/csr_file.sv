@@ -36,7 +36,7 @@ module csr_file #(
     input logic [DATAWIDTH-1:0] exception_pc,
     input logic [4:0] exception_cause,
 
-    //input logic mret_valid,
+    input logic mret_valid,
 
     output logic [DATAWIDTH-1:0] mtvec_out,
     output logic [DATAWIDTH-1:0] mepc_out
@@ -79,6 +79,10 @@ module csr_file #(
         end else if(exception_valid) begin
             mepc <= exception_pc;
             mcause <= exception_cause;
+            mstatus[7] <= mstatus[3];
+            mstatus[3] <= 1'b0;
+        end else if(mret_valid) begin
+            mstatus[3] <= mstatus[7];
         end else if(csr_we) begin 
             case(csr_waddr)
                 12'h300: mstatus <= csr_wdata;

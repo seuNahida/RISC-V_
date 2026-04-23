@@ -368,7 +368,8 @@ module myCPU #(
         .mepc_out(mepc),
         .exception_valid(wb_csrflush & !wb_is_mret),
         .exception_pc(wb_pc),
-        .exception_cause(wb_exception_cause)
+        .exception_cause(wb_exception_cause),
+        .mret_valid(wb_csrflush & wb_is_mret)
     );
     CCTL CCTL(
         .instr(if_id_instr),
