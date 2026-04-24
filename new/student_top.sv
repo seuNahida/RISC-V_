@@ -49,6 +49,8 @@ module student_top#(
     // 16KB = 2^12 * 32bit
     assign inst_addr = pc[13:2];
 
+    logic global_timer_IT;
+
     myCPU Core_cpu (
         .cpu_rst            (w_clk_rst),
         .cpu_clk            (w_cpu_clk),
@@ -62,7 +64,9 @@ module student_top#(
         .perip_wen          (perip_wen),     
         .perip_mask         (perip_mask),   
         .perip_wdata        (perip_wdata),    
-        .perip_rdata        (perip_rdata)
+        .perip_rdata        (perip_rdata),
+
+        .timer_IT(global_timer_IT)
     );
 
     /*IROM Mem_IROM (
@@ -87,7 +91,9 @@ module student_top#(
         .virtual_sw_input	(virtual_sw),
         .virtual_key_input	(virtual_key),	
         .virtual_seg_output	(virtual_seg),
-        .virtual_led_output (virtual_led)
+        .virtual_led_output (virtual_led),
+
+        .global_timer_IT(global_timer_IT)
     );
 
 endmodule

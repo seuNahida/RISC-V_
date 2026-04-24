@@ -34,16 +34,18 @@ module csr_file #(
 
     input logic exception_valid,
     input logic [DATAWIDTH-1:0] exception_pc,
-    input logic [4:0] exception_cause,
+    input logic [DATAWIDTH-1:0] exception_cause,
 
     input logic mret_valid,
 
     output logic [DATAWIDTH-1:0] mtvec_out,
-    output logic [DATAWIDTH-1:0] mepc_out
+    output logic [DATAWIDTH-1:0] mepc_out,
+
+    input logic timer_IT,
+    output logic timer_trap
 
     /*output logic global_int_en,
 
-    input logic timer_int_ext,
     input logic software_int_ext,
     input logic external_int_ext*/ 
     );
@@ -53,6 +55,7 @@ module csr_file #(
     assign mepc_out = mepc;
 
     always_comb begin
+        timer_trap = timer_IT & mstatus[3] & mie[7];
         if(csr_we && csr_waddr == csr_raddr) csr_rdata = csr_wdata;
         else begin case(csr_raddr)
                 12'h300: csr_rdata = mstatus;
@@ -81,8 +84,10 @@ module csr_file #(
             mcause <= exception_cause;
             mstatus[7] <= mstatus[3];
             mstatus[3] <= 1'b0;
+            mip[7] <= timer_IT;
         end else if(mret_valid) begin
             mstatus[3] <= mstatus[7];
+            mip[7] <= timer_IT;
         end else if(csr_we) begin 
             case(csr_waddr)
                 12'h300: mstatus <= csr_wdata;

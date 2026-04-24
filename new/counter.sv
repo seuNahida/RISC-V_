@@ -26,7 +26,9 @@ module counter(
     input  logic         rst,
 
     input  logic         cnt_enable_cpu,
-    output logic [31:0]  perip_rdata
+    output logic [31:0]  perip_rdata,
+
+    output logic timer_IT
 );
 
     function automatic logic [31:0] gray_to_bin(input logic [31:0] gray);
@@ -45,6 +47,8 @@ module counter(
     logic cnt_enable_cnt_d1, cnt_enable_cnt_d2;
     logic [31:0] cnt_gray_cpu_d1, cnt_gray_cpu_d2;
 
+    logic timer_toggle_cnt, timer_toggle_cpu_d1, timer_toggle_cpu_d2;
+
     // CPU->counter CDC: synchronize level control into cnt_clk domain.
     always_ff @(posedge cnt_clk) begin
         if (rst) begin
@@ -60,7 +64,7 @@ module counter(
         if (rst) begin
             cnt_1ms <= 0;
         end else if (cnt_enable_cnt_d2) begin
-            if (cnt_1ms == 119999) begin
+            if (cnt_1ms == 109999) begin
                 cnt_1ms <= 0;
             end else begin
                 cnt_1ms <= cnt_1ms + 1;
@@ -73,7 +77,7 @@ module counter(
     always_ff @(posedge cnt_clk) begin
         if (rst) begin
             cnt_ms_bin <= 0;
-        end else if (cnt_enable_cnt_d2 && cnt_1ms == 119999) begin
+        end else if (cnt_enable_cnt_d2 && cnt_1ms == 109999) begin
             cnt_ms_bin <= cnt_ms_bin + 1;
         end else begin
             cnt_ms_bin <= cnt_ms_bin;
@@ -92,6 +96,26 @@ module counter(
             cnt_gray_cpu_d2 <= cnt_gray_cpu_d1;
         end
     end
+
+    always_ff @( posedge cnt_clk ) begin
+        if(rst) begin
+            timer_toggle_cnt <= 1'b0;
+        end else if(cnt_enable_cnt_d2 && cnt_1ms == 109999) begin
+            timer_toggle_cnt <= ~timer_toggle_cnt;
+        end
+    end
+
+    always_ff @( posedge cpu_clk ) begin
+        if(rst) begin
+            timer_toggle_cpu_d1 <= 1'b0;
+            timer_toggle_cpu_d2 <= 1'b0;
+        end else begin
+            timer_toggle_cpu_d1 <= timer_toggle_cnt;
+            timer_toggle_cpu_d2 <= timer_toggle_cpu_d1;
+        end
+    end
+
+    assign timer_IT = timer_toggle_cpu_d1 ^ timer_toggle_cpu_d2;
 
     assign perip_rdata = gray_to_bin(cnt_gray_cpu_d2);
 

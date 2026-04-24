@@ -33,7 +33,9 @@ module myCPU #(
     output logic         perip_wen,
 	output logic [ 1:0]  perip_mask,
     output logic [31:0]  perip_wdata,
-    input  logic [31:0]  perip_rdata
+    input  logic [31:0]  perip_rdata,
+
+    input logic timer_IT
     );
 
     logic flush;
@@ -261,10 +263,10 @@ module myCPU #(
     pc_control pc_c(
         .npc_b(npc2), .npc_n(npc1), .npc_j(npc3), 
         .pcflag({branch_flag, id_ex_Jump}), .npc(next_pc),
-        .csr_flush(wb_csrflush), .csr_pc(wb_is_mret ? mepc : mtvec));
-    assign flush_pre = branch_flag || id_ex_Jump || wb_csrflush;
+        .csr_flush(wb_csrflush || timer_trap), .csr_pc(wb_is_mret ? mepc : mtvec));
+    assign flush_pre = branch_flag || id_ex_Jump || wb_csrflush || timer_trap;
     always_ff @( posedge cpu_clk ) begin
-        if(cpu_rst || wb_csrflush) begin
+        if(cpu_rst || wb_csrflush || timer_trap) begin
             ex_mem_RegWrite <= 1'b0;
             ex_mem_MemWrite <= 1'b0;
         end else begin
@@ -296,7 +298,7 @@ module myCPU #(
     assign perip_wdata = din;
     assign perip_mask = we;
     always_ff @( posedge cpu_clk ) begin
-        if(cpu_rst || wb_csrflush) begin
+        if(cpu_rst || wb_csrflush || timer_trap) begin
             mem_wb_RegWrite <= 1'b0;
         end else  begin
             mem_wb_alu_result <= ex_mem_alu_result;
@@ -355,6 +357,7 @@ module myCPU #(
     logic id_ex_is_mret;
     logic [DATAWIDTH-1:0] id_ex_exception_cause_;
     logic id_ex_is_mret_;
+    logic timer_trap;
     //ID
     csr_file cF(
         .clk(cpu_clk),
@@ -369,7 +372,9 @@ module myCPU #(
         .exception_valid(wb_csrflush & !wb_is_mret),
         .exception_pc(wb_pc),
         .exception_cause(wb_exception_cause),
-        .mret_valid(wb_csrflush & wb_is_mret)
+        .mret_valid(wb_csrflush & wb_is_mret),
+        .timer_IT(timer_IT),
+        .timer_trap(timer_trap)
     );
     CCTL CCTL(
         .instr(if_id_instr),

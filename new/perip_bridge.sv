@@ -34,7 +34,9 @@ module perip_bridge(
     input  logic [7:0]   virtual_key_input	,	
 
 	output logic [39:0]  virtual_seg_output	,
-    output logic [31:0]  virtual_led_output
+    output logic [31:0]  virtual_led_output,
+    
+    output logic global_timer_IT
 );
     localparam DRAM_ADDR_START = 32'h8010_0000;
     localparam DRAM_ADDR_END   = 32'h8013_FFFF;
@@ -123,7 +125,9 @@ module perip_bridge(
         .cnt_clk            (cnt_clk),
         .rst                (rst),
         .cnt_enable_cpu     (cnt_enable_cfg),
-        .perip_rdata		(cnt_rdata)
+        .perip_rdata		(cnt_rdata),
+
+        .timer_IT(global_timer_IT)
     );
 
     assign perip_rdata = {32{perip_addr == SW0_ADDR}} & mmio_rdata |
