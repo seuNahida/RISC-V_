@@ -369,9 +369,9 @@ module myCPU #(
         .csr_we(wb_CSRwe),
         .mtvec_out(mtvec),
         .mepc_out(mepc),
-        .exception_valid(wb_csrflush & !wb_is_mret),
+        .exception_valid((wb_csrflush & !wb_is_mret) || timer_trap),
         .exception_pc(wb_pc),
-        .exception_cause(wb_exception_cause),
+        .exception_cause(timer_trap ? 32'h8000_0007 : wb_exception_cause),
         .mret_valid(wb_csrflush & wb_is_mret),
         .timer_IT(timer_IT),
         .timer_trap(timer_trap)
