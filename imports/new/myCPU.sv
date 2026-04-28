@@ -291,10 +291,10 @@ module myCPU #(
         .out(din), 
         .we(we));
     assign perip_wen = ex_mem_MemWrite;
-    logic is_mem_op_in_ex_mem;
-    logic [31:0] valid_peripaddr;
-    assign is_mem_op_in_ex_mem = ex_mem_MemWrite || (ex_mem_RegWriteSrc == 2'b01);
-    assign perip_addr = is_mem_op_in_ex_mem ? ex_mem_alu_result : mem_wb_alu_result;
+    //logic is_mem_op_in_ex_mem;
+    //logic [31:0] valid_peripaddr;
+    //assign is_mem_op_in_ex_mem = ex_mem_MemWrite || (ex_mem_RegWriteSrc == 2'b01);
+    assign perip_addr = /*is_mem_op_in_ex_mem ? */ex_mem_alu_result /*: mem_wb_alu_result*/;
     assign perip_wdata = din;
     assign perip_mask = we;
     always_ff @( posedge cpu_clk ) begin
@@ -321,7 +321,10 @@ module myCPU #(
         .out(dmdata));
     
     always_ff @( posedge cpu_clk ) begin//WB_final
-        if(cpu_rst) wb_dmdata <= 32'b0;
+        if(cpu_rst || wb_csrflush || timer_trap) begin 
+            wb_dmdata <= 32'b0;
+            wb_RegWrite <= 1'b0;
+        end
         else begin 
             wb_dmdata <= dmdata;
             wb_alu_result <= mem_wb_alu_result;
@@ -385,10 +388,11 @@ module myCPU #(
         .is_mret(id_ex_is_mret_)
     );
     always_ff @(posedge cpu_clk) begin
-        if(cpu_rst) begin
+        if(cpu_rst || flush || load_use_stall) begin
             id_ex_csrFlag <= 1'b0;
             id_ex_csrflush <= 1'b0;
             id_ex_CSRwe <= 1'b0;
+            id_ex_is_mret <= 1'b0;
         end else begin
             id_ex_csrFlag <= id_ex_csrFlag_;
             id_ex_csrflush <= id_ex_csrflush_;
@@ -415,10 +419,11 @@ module myCPU #(
         .back_RF(ex_mem_toRF_)
     );
     always_ff @(posedge cpu_clk ) begin
-        if(cpu_rst) begin
+        if(cpu_rst || wb_csrflush || timer_trap) begin
             ex_mem_csrFlag <= 1'b0;
             ex_mem_csrflush <= 1'b0;
             ex_mem_CSRwe <= 1'b0;
+            ex_mem_is_mret <= 1'b0;
         end else begin
             ex_mem_toCSR <= ex_mem_toCSR_;
             ex_mem_toRF <= ex_mem_toRF_;
@@ -437,10 +442,11 @@ module myCPU #(
     logic [DATAWIDTH-1:0] mem_wb_exception_cause;
     logic mem_wb_is_mret;
     always_ff @(posedge cpu_clk) begin
-        if(cpu_rst) begin
+        if(cpu_rst || wb_csrflush || timer_trap) begin
             mem_wb_csrFlag <= 1'b0;
             mem_wb_csrflush <= 1'b0;
             mem_wb_CSRwe <= 1'b0;
+            mem_wb_is_mret <= 1'b0;
         end else begin
             mem_wb_toCSR <= ex_mem_toCSR;
             mem_wb_toRF <= ex_mem_toRF;
@@ -460,12 +466,13 @@ module myCPU #(
     logic [DATAWIDTH-1:0] wb_exception_cause;
     logic wb_is_mret;
     always_ff @(posedge cpu_clk ) begin
-        if(cpu_rst) begin 
+        if(cpu_rst || wb_csrflush || timer_trap) begin 
             wb_toCSR <= 32'b0;
             wb_toRF <= 32'b0;
             wb_csrFlag <= 1'b0;
             wb_csrflush <= 1'b0;
             wb_CSRwe <= 1'b0;
+            wb_is_mret <= 1'b0;
         end else begin 
             wb_toCSR <= mem_wb_toCSR;
             wb_toRF <= mem_wb_toRF;

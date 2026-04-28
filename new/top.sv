@@ -51,7 +51,7 @@ module top(
     );
 
     uart #(
-        .CLK_FREQ(110000000),
+        .CLK_FREQ(120000000),
         .BAUD_RATE(9600)
     ) uart_inst(
         .clk(w_clk_50Mhz),

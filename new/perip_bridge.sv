@@ -54,6 +54,8 @@ module perip_bridge(
     logic [39:0] seg_output;
     logic cnt_enable_cfg;
 
+    logic [31:0] perip_addr_temp;
+
     // we don't care perip_mask in LED, SEG, SW & KEY, only care in DRAM
     // write process
     always_ff @(posedge clk) begin
@@ -61,7 +63,9 @@ module perip_bridge(
             LED            <= 32'd0;
             seg_wdata      <= 32'd0;
             cnt_enable_cfg <= 1'b0;
-        end else if (perip_wen) begin
+        end else begin
+            perip_addr_temp <= perip_addr;
+            if (perip_wen) begin
             case (perip_addr)
                 LED_ADDR:   LED <= perip_wdata;
                 SEG_ADDR:   seg_wdata <= perip_wdata;
@@ -73,13 +77,14 @@ module perip_bridge(
                     end
                 end
             endcase
+            end
         end
     end
 
     // read process: in one cycle
     always_comb begin
         if (~perip_wen) begin
-            case (perip_addr)
+            case (perip_addr_temp)
                 SW0_ADDR:  mmio_rdata = virtual_sw_input[31:0];
                 SW1_ADDR:  mmio_rdata = virtual_sw_input[63:32];
                 KEY_ADDR:  mmio_rdata = {24'd0, virtual_key_input};
@@ -130,12 +135,12 @@ module perip_bridge(
         .timer_IT(global_timer_IT)
     );
 
-    assign perip_rdata = {32{perip_addr == SW0_ADDR}} & mmio_rdata |
-                        {32{perip_addr == SW1_ADDR}} & mmio_rdata |
-                        {32{perip_addr == KEY_ADDR}} & mmio_rdata |
-                        {32{perip_addr == SEG_ADDR}} & mmio_rdata |
-                        {32{perip_addr >= DRAM_ADDR_START && perip_addr < DRAM_ADDR_END}} & dram_rdata |
-                        {32{perip_addr == CNT_ADDR}} & cnt_rdata;
+    assign perip_rdata = {32{perip_addr_temp == SW0_ADDR}} & mmio_rdata |
+                        {32{perip_addr_temp == SW1_ADDR}} & mmio_rdata |
+                        {32{perip_addr_temp == KEY_ADDR}} & mmio_rdata |
+                        {32{perip_addr_temp == SEG_ADDR}} & mmio_rdata |
+                        {32{perip_addr_temp >= DRAM_ADDR_START && perip_addr_temp < DRAM_ADDR_END}} & dram_rdata |
+                        {32{perip_addr_temp == CNT_ADDR}} & cnt_rdata;
     
     assign virtual_led_output = LED;
     assign virtual_seg_output = seg_output;
