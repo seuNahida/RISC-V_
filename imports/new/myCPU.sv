@@ -40,6 +40,11 @@ module myCPU #(
 
     logic flush;
     logic load_use_stall;
+    logic global_stall;
+    (* MAX_FANOUT = "16" *)logic flush_use;
+    (* MAX_FANOUT = "16" *)logic load_use_stall_use;
+    assign flush_use = flush;
+    assign load_use_stall_use = load_use_stall;
 
     logic [DATAWIDTH-1:0] if_id_pc, if_id_instr;
 
@@ -91,7 +96,7 @@ module myCPU #(
         .pc_out(pc_out), 
         .clk(cpu_clk), 
         .rst(cpu_rst), 
-        .ena(flush | !load_use_stall)
+        .ena(flush | (!load_use_stall && !global_stall))
         );
     assign irom_addr = pc_out;
     always_ff @( posedge cpu_clk ) begin
@@ -116,13 +121,13 @@ module myCPU #(
             use_temp <= 1'b0;
             temp_instr <= 32'h00000013;
         end
-        else if(!load_use_stall && !use_temp) begin
+        else if(!load_use_stall && !use_temp && !global_stall) begin
             if_id_pc <= if1_if2_pc;
             if_id_instr <= irom_data; 
-        end else if(load_use_stall && !use_temp) begin
+        end else if((load_use_stall || global_stall) && !use_temp) begin
             temp_instr <= irom_data;
             use_temp <= 1'b1;
-        end else if(!load_use_stall && use_temp) begin
+        end else if(!load_use_stall && use_temp && !global_stall) begin
             if_id_instr <= temp_instr;
             use_temp <= 1'b0;
             if_id_pc <= if1_if2_pc;
@@ -166,6 +171,10 @@ module myCPU #(
     always_comb begin
         if(id_ex_RegWriteSrc==2'b01 && (id_ex_rd != 5'b0) && ((id_ex_rd == if_id_instr[19:15]) || (id_ex_rd == if_id_instr[24:20])))
             load_use_stall = 1'b1;
+        else if(id_ex_RegWrite && (id_ex_RegWriteSrc != 2'b01) && (id_ex_rd != 5'b0) && ((id_ex_rd == if_id_instr[19:15]) || (id_ex_rd == if_id_instr[24:20])))
+            load_use_stall = 1'b1;
+        else if (ex1_ex2_RegWriteSrc == 2'b01 && ex1_ex2_rd != 5'b0 && (ex1_ex2_rd == if_id_instr[19:15] || ex1_ex2_rd == if_id_instr[24:20]))
+            load_use_stall = 1'b1;
         else if (ex_mem_RegWriteSrc == 2'b01 && ex_mem_rd != 5'b0 && (ex_mem_rd == if_id_instr[19:15] || ex_mem_rd == if_id_instr[24:20]))
             load_use_stall = 1'b1;
         else load_use_stall = 1'b0;
@@ -177,14 +186,14 @@ module myCPU #(
                 id_ex_MemWrite <= 1'b0;
                 id_ex_Branch <= 3'b011;
                 id_ex_Jump <= 1'b0;
-            end else if(flush || load_use_stall) begin
+            end else if(flush_use || load_use_stall_use) begin
                     id_ex_RegWrite <= 1'b0;
                     id_ex_MemWrite <= 1'b0;
                     id_ex_Branch <= 3'b011;
                     id_ex_Jump <= 1'b0;
                     id_ex_RegWriteSrc <= 2'b00; 
                     id_ex_rd <= 5'b0;
-                end else begin
+                end else if(!global_stall) begin 
                     id_ex_r1addr <= if_id_instr[19:15];
                     id_ex_r2addr <= if_id_instr[24:20];
                     id_ex_pc <= if_id_pc;
@@ -204,12 +213,23 @@ module myCPU #(
                 end
         end
 
+    logic ex1_ex2_RegWrite, ex1_ex2_MemWrite;
+    logic [2:0] ex1_ex2_Branch;
+    logic ex1_ex2_Jump;
+    logic [1:0] ex1_ex2_RegWriteSrc; 
+    logic [4:0] ex1_ex2_rd;
+    logic [DATAWIDTH-1:0] ex1_ex2_alur1;
+    logic [DATAWIDTH-1:0] ex1_ex2_aluinputb;
+    logic [3:0] ex1_ex2_aluCtrl;
+    logic [DATAWIDTH-1:0] ex1_ex2_pc;
+    logic [DATAWIDTH-1:0] ex1_ex2_imm;
+    logic [2:0] ex1_ex2_funct3;
+    logic [DATAWIDTH-1:0] ex1_ex2_r2data;
+
     logic [DATAWIDTH-1:0] aluinputb;//EX
     logic [DATAWIDTH-1:0] alur1;
-    logic [DATAWIDTH-1:0] aluresult;
-    logic N, V, Z, C;
-    logic branch_flag;
-    logic [1:0] r1_fg, r2_fg;
+    (* MAX_FANOUT = "16" *) logic [1:0] r1_fg;
+    (* MAX_FANOUT = "16" *) logic [1:0] r2_fg;
     logic [DATAWIDTH-1:0] bypass1, bypass2;
     forwardingUnit forward(
         .id_ex_r1addr(id_ex_r1addr),
@@ -250,35 +270,63 @@ module myCPU #(
     mux mux2(
         .A(bypass1), .B(id_ex_pc), 
         .control(id_ex_opcode==7'h17), .Result(alur1));
-    ALU ALU(.a(alur1), .b(aluinputb), 
-        .Control(id_ex_aluCtrl), .result(aluresult), .N(N), .V(V), .Z(Z), .C(C));
+    always_ff @( posedge cpu_clk ) begin
+        if(cpu_rst || flush_use) begin
+            ex1_ex2_RegWrite <= 1'b0;
+            ex1_ex2_MemWrite <= 1'b0;
+            ex1_ex2_Branch <= 3'b011;
+            ex1_ex2_Jump <= 1'b0;
+            ex1_ex2_RegWriteSrc <= 2'b00; 
+            ex1_ex2_rd <= 5'b0;
+        end else if(!global_stall) begin
+            ex1_ex2_alur1 <= alur1;
+            ex1_ex2_aluinputb <= aluinputb;
+            ex1_ex2_aluCtrl <= id_ex_aluCtrl;
+            ex1_ex2_Branch <= id_ex_Branch;
+            ex1_ex2_pc <= id_ex_pc;
+            ex1_ex2_imm <= id_ex_imm;
+            ex1_ex2_Jump <= id_ex_Jump;
+            ex1_ex2_funct3 <= id_ex_funct3;
+            ex1_ex2_MemWrite <= id_ex_MemWrite;
+            ex1_ex2_r2data <= bypass2;
+            ex1_ex2_rd <= id_ex_rd;
+            ex1_ex2_RegWrite <= id_ex_RegWrite;
+            ex1_ex2_RegWriteSrc <= id_ex_RegWriteSrc;
+        end
+    end
+
+    logic [DATAWIDTH-1:0] aluresult;
+    logic N, V, Z, C;
+    logic branch_flag;
+    ALU ALU(.a(ex1_ex2_alur1), .b(ex1_ex2_aluinputb), 
+        .Control(ex1_ex2_aluCtrl), .result(aluresult), .N(N), .V(V), .Z(Z), .C(C));
     branch_control bc(
-        .branch(id_ex_Branch), 
-        .A(alur1), .B(aluinputb), 
+        .branch(ex1_ex2_Branch), 
+        .A(ex1_ex2_alur1), .B(ex1_ex2_aluinputb), 
         .branch_flag(branch_flag));
     logic [DATAWIDTH-1:0] npc1, npc2, npc3;
     adder adder1(.A(pc_out), .B(4), .Result(npc1));
-    adder adder2(.A(id_ex_pc), .B(id_ex_imm), .Result(npc2));
+    adder adder2(.A(ex1_ex2_pc), .B(ex1_ex2_imm), .Result(npc2));
     assign npc3 = {aluresult[DATAWIDTH-1:1], 1'b0};
     pc_control pc_c(
         .npc_b(npc2), .npc_n(npc1), .npc_j(npc3), 
-        .pcflag({branch_flag, id_ex_Jump}), .npc(next_pc),
+        .pcflag({branch_flag, ex1_ex2_Jump}), .npc(next_pc),
         .csr_flush(wb_csrflush || timer_trap), .csr_pc(wb_is_mret ? mepc : mtvec));
-    assign flush_pre = branch_flag || id_ex_Jump || wb_csrflush || timer_trap;
+    assign flush_pre = branch_flag || ex1_ex2_Jump || wb_csrflush || timer_trap;
     always_ff @( posedge cpu_clk ) begin
-        if(cpu_rst || wb_csrflush || timer_trap) begin
+        if(cpu_rst || wb_csrflush || timer_trap || global_stall) begin
             ex_mem_RegWrite <= 1'b0;
             ex_mem_MemWrite <= 1'b0;
         end else begin
             ex_mem_alu_result <= aluresult;
-            ex_mem_funct3 <= id_ex_funct3;
-            ex_mem_MemWrite <= id_ex_MemWrite;
-            ex_mem_pc <= id_ex_pc;
-            ex_mem_r2data <= bypass2;
-            ex_mem_rd <= id_ex_rd;
-            ex_mem_RegWrite <= id_ex_RegWrite;
-            ex_mem_RegWriteSrc <= id_ex_RegWriteSrc;
-            ex_mem_imm <= id_ex_imm;
+            ex_mem_funct3 <= ex1_ex2_funct3;
+            ex_mem_MemWrite <= ex1_ex2_MemWrite;
+            ex_mem_pc <= ex1_ex2_pc;
+            ex_mem_r2data <= ex1_ex2_r2data;
+            ex_mem_rd <= ex1_ex2_rd;
+            ex_mem_RegWrite <= ex1_ex2_RegWrite;
+            ex_mem_RegWriteSrc <= ex1_ex2_RegWriteSrc;
+            ex_mem_imm <= ex1_ex2_imm;
         end
     end
 
@@ -388,12 +436,12 @@ module myCPU #(
         .is_mret(id_ex_is_mret_)
     );
     always_ff @(posedge cpu_clk) begin
-        if(cpu_rst || flush || load_use_stall) begin
+        if(cpu_rst || flush_use || load_use_stall_use) begin
             id_ex_csrFlag <= 1'b0;
             id_ex_csrflush <= 1'b0;
             id_ex_CSRwe <= 1'b0;
             id_ex_is_mret <= 1'b0;
-        end else begin
+        end else if(!global_stall) begin
             id_ex_csrFlag <= id_ex_csrFlag_;
             id_ex_csrflush <= id_ex_csrflush_;
             id_ex_CSRwe <= id_ex_CSRwe_;
@@ -403,36 +451,57 @@ module myCPU #(
             id_ex_is_mret <= id_ex_is_mret_;
         end
     end
-    //EX 
-    logic [DATAWIDTH-1:0] ex_mem_toCSR_, ex_mem_toRF_;
-    logic [DATAWIDTH-1:0] ex_mem_toCSR, ex_mem_toRF;
-    logic ex_mem_csrflush, ex_mem_CSRwe, ex_mem_csrFlag;
-    logic [11:0] ex_mem_CSRaddr;
-    logic [DATAWIDTH-1:0] ex_mem_exception_cause;
-    logic ex_mem_is_mret;
+    //EX1
+    logic [DATAWIDTH-1:0] ex1_ex2_toCSR_next, ex1_ex2_toRF_next;
+    logic [DATAWIDTH-1:0] ex1_ex2_toCSR, ex1_ex2_toRF;
+    logic ex1_ex2_csrFlag, ex1_ex2_csrflush, ex1_ex2_CSRwe, ex1_ex2_is_mret;
+    logic [11:0] ex1_ex2_CSRaddr;
+    logic [DATAWIDTH-1:0] ex1_ex2_exception_cause;
     CSR_ALU csr_alu(
         .r1data(id_ex_r1data),
         .csr_val(id_ex_csrval_old),
         .imm_(id_ex_r1addr),
         .funct3(id_ex_funct3),
-        .back_CSR(ex_mem_toCSR_),
-        .back_RF(ex_mem_toRF_)
+        .back_CSR(ex1_ex2_toCSR_next),
+        .back_RF(ex1_ex2_toRF_next)
     );
-    always_ff @(posedge cpu_clk ) begin
-        if(cpu_rst || wb_csrflush || timer_trap) begin
+    always_ff @(posedge cpu_clk) begin
+        if(cpu_rst || flush_use) begin
+            ex1_ex2_csrFlag <= 1'b0;
+            ex1_ex2_csrflush <= 1'b0;
+            ex1_ex2_CSRwe <= 1'b0;
+            ex1_ex2_is_mret <= 1'b0;
+        end else if(!global_stall) begin
+            ex1_ex2_toCSR <= ex1_ex2_toCSR_next;
+            ex1_ex2_toRF <= ex1_ex2_toRF_next;
+            ex1_ex2_csrFlag <= id_ex_csrFlag;
+            ex1_ex2_csrflush <= id_ex_csrflush;
+            ex1_ex2_CSRwe <= id_ex_CSRwe;
+            ex1_ex2_CSRaddr <= id_ex_CSRaddr;
+            ex1_ex2_exception_cause <= id_ex_exception_cause;
+            ex1_ex2_is_mret <= id_ex_is_mret;
+        end
+    end
+
+    logic [DATAWIDTH-1:0] ex_mem_toCSR, ex_mem_toRF;
+    logic ex_mem_csrFlag, ex_mem_csrflush, ex_mem_CSRwe, ex_mem_is_mret;
+    logic [11:0] ex_mem_CSRaddr;
+    logic [DATAWIDTH-1:0] ex_mem_exception_cause;
+    always_ff @(posedge cpu_clk ) begin//EX2
+        if(cpu_rst || wb_csrflush || timer_trap || global_stall) begin
             ex_mem_csrFlag <= 1'b0;
             ex_mem_csrflush <= 1'b0;
             ex_mem_CSRwe <= 1'b0;
             ex_mem_is_mret <= 1'b0;
         end else begin
-            ex_mem_toCSR <= ex_mem_toCSR_;
-            ex_mem_toRF <= ex_mem_toRF_;
-            ex_mem_csrFlag <= id_ex_csrFlag;
-            ex_mem_csrflush <=id_ex_csrflush;
-            ex_mem_CSRwe <= id_ex_CSRwe;
-            ex_mem_CSRaddr <= id_ex_CSRaddr;
-            ex_mem_exception_cause <= id_ex_exception_cause;
-            ex_mem_is_mret <= id_ex_is_mret;
+            ex_mem_toCSR <= ex1_ex2_toCSR;
+            ex_mem_toRF <= ex1_ex2_toRF;
+            ex_mem_csrFlag <= ex1_ex2_csrFlag;
+            ex_mem_csrflush <= ex1_ex2_csrflush;
+            ex_mem_CSRwe <= ex1_ex2_CSRwe;
+            ex_mem_CSRaddr <= ex1_ex2_CSRaddr;
+            ex_mem_exception_cause <= ex1_ex2_exception_cause;
+            ex_mem_is_mret <= ex1_ex2_is_mret;
         end
     end
     //MEM

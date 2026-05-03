@@ -64,7 +64,7 @@ module counter(
         if (rst) begin
             cnt_1ms <= 0;
         end else if (cnt_enable_cnt_d2) begin
-            if (cnt_1ms == 119999) begin
+            if (cnt_1ms == 199999) begin
                 cnt_1ms <= 0;
             end else begin
                 cnt_1ms <= cnt_1ms + 1;
@@ -77,7 +77,7 @@ module counter(
     always_ff @(posedge cnt_clk) begin
         if (rst) begin
             cnt_ms_bin <= 0;
-        end else if (cnt_enable_cnt_d2 && cnt_1ms == 119999) begin
+        end else if (cnt_enable_cnt_d2 && cnt_1ms == 199999) begin
             cnt_ms_bin <= cnt_ms_bin + 1;
         end else begin
             cnt_ms_bin <= cnt_ms_bin;
@@ -100,7 +100,7 @@ module counter(
     always_ff @( posedge cnt_clk ) begin
         if(rst) begin
             timer_toggle_cnt <= 1'b0;
-        end else if(cnt_enable_cnt_d2 && cnt_1ms == 109999) begin
+        end else if(cnt_enable_cnt_d2 && cnt_1ms == 199999) begin
             timer_toggle_cnt <= ~timer_toggle_cnt;
         end
     end

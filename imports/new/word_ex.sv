@@ -28,16 +28,30 @@ module word_ex #(
     input logic [1:0] offset,
     output logic [DATAWIDTH - 1 : 0] out
 );
-    logic[DATAWIDTH-1:0] shifted_data;
+    logic [7:0]  byte_sel;
+    logic [15:0] half_sel;
+
     always_comb begin
-        shifted_data = out_temp >> {offset, 3'b000};
+        case(offset)
+            2'b00: byte_sel = out_temp[7:0];
+            2'b01: byte_sel = out_temp[15:8];
+            2'b10: byte_sel = out_temp[23:16];
+            2'b11: byte_sel = out_temp[31:24];
+        endcase
+
+        case(offset[1])
+            1'b0: half_sel = out_temp[15:0];
+            1'b1: half_sel = out_temp[31:16];
+        endcase
+
         case(funct)
-            3'b010: out = shifted_data;
-            3'b001: out = {{16{shifted_data[15]}}, shifted_data[15:0]};
-            3'b101: out = {16'b0, shifted_data[15:0]};
-            3'b000: out = {{24{shifted_data[7]}}, shifted_data[7:0]};
-            3'b100: out = {24'b0, shifted_data[7:0]};
-            default: out = shifted_data;
+            3'b000: out = {{24{byte_sel[7]}}, byte_sel};
+            3'b001: out = {{16{half_sel[15]}}, half_sel};
+            3'b010: out = out_temp;
+            3'b100: out = {24'b0, byte_sel};
+            3'b101: out = {16'b0, half_sel};
+            default: out = out_temp;
         endcase
     end
+
 endmodule

@@ -20,7 +20,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 module uart #(
-    parameter CLK_FREQ = 120000000,
+    parameter CLK_FREQ = 200000000,
     parameter BAUD_RATE = 115200
 )(
     input wire clk,
